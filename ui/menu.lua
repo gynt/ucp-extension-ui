@@ -98,7 +98,7 @@ function Menu:createMenu(params)
     ---@type table
     o.menuItems = ffi.new(string.format("MenuItem[%s]", o.menuItemsCount), {})
       
-    for i=0,o.menuItemsCount do
+    for i=0,o.menuItemsCount - 1 do
       o.menuItems[i].menuItemType = 0x66 -- LAST_ENTRY  
       o.menuItems[i].menuPointer = ffi.nullptr
     end
@@ -192,7 +192,7 @@ end
 
 function Menu:fromID(menuID)
   log(VERBOSE, string.format("Menu:fromID(%d)", menuID))
-  local addr = manager.lookupMenu(menuID)
+  local addr = manager.lookupMenuAddress(menuID)
   log(VERBOSE, string.format("Menu:fromID(%d) => 0x%X", menuID, ffi_tonumber(ffi.cast("unsigned long", addr))))
   return Menu:fromPointer(addr, menuID)
 end
@@ -250,20 +250,14 @@ function Menu:insertMenuItem(index, params)
     self.menuItems[i+1] = self.menuItems[i]
   end
 
-  local menuItemLen = ffi.sizeof("struct MenuItem")
-  local pMenuItem = ffi_tonumber(ffi.cast("unsigned long", ffi.addressof(self.menuItems[index])))
-  -- log(VERBOSE, string.format("Menu:insertMenuItem: clearing original item at: 0x%X (%d bytes)", pMenuItem, menuItemLen))
-  -- The addressof() call is necessary to avoid a access violation exception for a reason I do not understand.
-  -- But the button isn't actually set when I use addressof()
-  -- ffi.fill(ffi.cast("void *", self.menuItems[index]), ffi.sizeof("struct MenuItem"), 0)
-  -- TODO: The line below should be switched on again when all bugs have been fixed so far
-  -- core.setMemory(pMenuItem, 0, menuItemLen)
-
   log(VERBOSE, "Menu:insertMenuItem: setting new item")
   self.menuItems[index] = params
 
   log(VERBOSE, "Menu:insertMenuItem: setting parent menu of item")
   self.menuItems[index].menuPointer = self.menu
+  -- -1, no UC id, as the game's Menu constructor sets: an item with a UC id gets its position from
+  -- the UC table each time its menu view opens.
+  if params.ucId_0x30 == nil then self.menuItems[index].ucId_0x30 = -1 end
 
   log(VERBOSE, string.format("Menu:insertMenuItem: incrementing index to: %d", self.menuItemsIndex + 1))
   self.menuItemsIndex = self.menuItemsIndex + 1
@@ -278,6 +272,7 @@ function Menu:addMenuItem(params)
 
   local menuItem = self.menuItems[self.menuItemsIndex]
   menuItem.menuPointer = self.menu
+  menuItem.ucId_0x30 = -1
 
   if params.menuItemType == nil and menuItem.menuItemType == 0x66 then
     error(string.format("Menu:addMenuItem: menu item type not specified, menu item will not work %X"))
